@@ -1,0 +1,1621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Assassination of Debt — 3D Action RPG (Vergara Park)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+    :root {
+      --bg-dark: #070b12;
+      --panel-bg: rgba(11, 17, 29, 0.86);
+      --panel-border: rgba(148, 163, 184, 0.22);
+      --accent-gold: #f59e0b;
+      --accent-crimson: #ef4444;
+      --accent-emerald: #10b981;
+      --accent-cyan: #38bdf8;
+    }
+
+    * { box-sizing: border-box; user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: crosshair;
+    }
+
+    .glass-panel {
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+    }
+
+    .btn-game {
+      border-radius: 10px;
+      font-weight: 700;
+      transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.15s ease;
+      cursor: pointer;
+    }
+    .btn-game:hover { transform: translateY(-1px); filter: brightness(1.08); }
+    .btn-game:active { transform: translateY(1px) scale(0.98); }
+
+    #floating-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 20;
+    }
+    .dmg-pop {
+      position: absolute;
+      font-weight: 900;
+      font-size: 16px;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.9);
+      transform: translate(-50%, -50%);
+      animation: floatUp 0.85s ease-out forwards;
+      white-space: nowrap;
+    }
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translate(-50%, -50%) scale(0.85); }
+      30% { opacity: 1; transform: translate(-50%, -95%) scale(1.18); }
+      100% { opacity: 0; transform: translate(-50%, -155%) scale(0.95); }
+    }
+
+    .custom-scroll::-webkit-scrollbar { width: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); border-radius: 999px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
+  </style>
+</head>
+<body>
+  <!-- Main 3D Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Floating Combat Numbers -->
+  <div id="floating-layer"></div>
+
+  <!-- Top HUD -->
+  <div id="hud-top" class="fixed top-3 left-3 right-3 z-30 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+    <!-- Player Vitals & Economy -->
+    <div class="glass-panel p-3 w-full sm:w-80 pointer-events-auto">
+      <div class="flex items-center justify-between gap-2 mb-1.5">
+        <div>
+          <div id="hud-name-class" class="text-xs font-extrabold uppercase tracking-wider text-amber-400">Mineo • Humble Saver</div>
+          <div class="text-[11px] text-slate-300">
+            Level <span id="hud-level" class="font-bold text-white">1</span> / 100
+            <span class="mx-1 text-slate-500">|</span>
+            XP <span id="hud-xp" class="font-mono text-sky-300">0/100</span>
+            <span id="hud-endless-badge" class="hidden ml-1.5 px-1.5 py-0.5 text-[10px] rounded bg-fuchsia-600/80 text-white font-bold">ENDLESS</span>
+          </div>
+        </div>
+        <div class="text-right">
+          <div class="text-xs font-mono font-bold text-emerald-400">₱<span id="hud-budget">5,000</span></div>
+          <div class="text-[11px] font-mono text-rose-400">Debt: ₱<span id="hud-debt">2,000</span></div>
+        </div>
+      </div>
+
+      <!-- HP Bar -->
+      <div class="mb-1.5">
+        <div class="flex justify-between text-[10px] text-slate-300 mb-0.5">
+          <span>HP</span>
+          <span id="hud-hp-text" class="font-mono">120/120</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-700/80">
+          <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-rose-600 to-emerald-400 transition-all duration-150" style="width:100%"></div>
+        </div>
+      </div>
+
+      <!-- Shockwave / MP Bar -->
+      <div>
+        <div class="flex justify-between text-[10px] text-slate-300 mb-0.5">
+          <span>Shockwave [SPACE]</span>
+          <span id="hud-sw-text" class="font-mono text-sky-300">READY</span>
+        </div>
+        <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-700/80">
+          <div id="hud-sw-bar" class="h-full bg-gradient-to-r from-sky-500 to-amber-300 transition-all duration-100" style="width:100%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center Boss / Wave Status -->
+    <div class="glass-panel px-4 py-2.5 text-center pointer-events-auto min-w-[220px]">
+      <div class="text-[10px] uppercase tracking-widest text-slate-400">Vergara Park • Ch. 49</div>
+      <div id="hud-wave-title" class="text-sm font-extrabold text-white">Level 1 — Nostradamus Herald</div>
+      <div class="flex items-center justify-center gap-3 mt-1 text-[11px] font-mono">
+        <span class="text-rose-300">Enemies: <strong id="hud-enemies">0</strong></span>
+        <span class="text-amber-300">Score: <strong id="hud-score">0</strong></span>
+        <span class="text-emerald-300">Best: <strong id="hud-best">0</strong></span>
+      </div>
+      <div id="boss-hp-wrap" class="hidden mt-1.5">
+        <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden border border-rose-500/50">
+          <div id="boss-hp-bar" class="h-full bg-gradient-to-r from-red-700 via-rose-500 to-amber-400" style="width:100%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mini-map & Quick Buttons -->
+    <div class="flex items-start gap-2 pointer-events-auto">
+      <div class="glass-panel p-1.5">
+        <canvas id="minimap-canvas" width="112" height="112" class="rounded-lg block bg-slate-950/90"></canvas>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <button onclick="openModal('bank')" class="btn-game px-2.5 py-1.5 text-xs bg-emerald-600/90 text-white">SM Bank [E]</button>
+        <button onclick="openModal('inventory')" class="btn-game px-2.5 py-1.5 text-xs bg-slate-700/90 text-white">Bag [I]</button>
+        <button onclick="openModal('skills')" class="btn-game px-2.5 py-1.5 text-xs bg-amber-600/90 text-white">Skills [K]</button>
+        <button onclick="openModal('story')" class="btn-game px-2.5 py-1.5 text-xs bg-indigo-600/90 text-white">Story & Rig</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Quest & Controls Bar -->
+  <div id="hud-bottom" class="fixed bottom-3 left-3 right-3 z-30 flex flex-wrap items-end justify-between gap-2 pointer-events-none">
+    <div class="glass-panel px-3.5 py-2.5 max-w-md pointer-events-auto">
+      <div class="flex items-center gap-2">
+        <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-500/20 text-amber-300 border border-amber-400/30">QUEST</span>
+        <span id="hud-quest-title" class="text-xs font-bold text-white">Survive the ₱3,000 Rent Penalty</span>
+      </div>
+      <p id="hud-quest-desc" class="text-[11px] text-slate-300 mt-0.5">Defeat Debt Collectors & the Nostradamus Boss. Visit SM Bank to pay down the ₱2,000 balance.</p>
+    </div>
+
+    <div class="glass-panel px-3 py-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-200 pointer-events-auto">
+      <span><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">WASD</kbd> Move</span>
+      <span><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">Click/J</kbd> Strike</span>
+      <span><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-sky-300">SPACE</kbd> Shockwave</span>
+      <span><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">V</kbd> Cam (<span id="hud-cam-mode">3rd</span>)</span>
+      <button id="btn-audio" onclick="toggleAudio()" class="btn-game px-2 py-1 bg-slate-800 border border-slate-600 text-emerald-300">Audio: ON</button>
+      <button id="btn-voice" onclick="toggleVoice()" class="btn-game px-2 py-1 bg-slate-800 border border-slate-600 text-amber-300">Voice: ON</button>
+      <button onclick="openModal('highscores')" class="btn-game px-2 py-1 bg-slate-800 border border-slate-600 text-sky-300">Scores</button>
+    </div>
+  </div>
+
+  <!-- Start / Class Selection Overlay -->
+  <div id="start-overlay" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
+    <div class="glass-panel max-w-2xl w-full p-6 space-y-5">
+      <div class="text-center space-y-1">
+        <div class="text-xs uppercase tracking-[0.25em] text-amber-400 font-bold">April 8, 2017 • Chapter 49 • Willmert Dewey Odyssey</div>
+        <h1 class="text-3xl sm:text-4xl font-black tracking-tight text-white">ASSASSINATION OF DEBT</h1>
+        <p class="text-sm text-slate-300">Vergara Park 3D Action RPG — Articulated Rig, Spacebar Shockwave, Level 1–100 & Endless Mode</p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button id="class-saver" onclick="selectClass('saver')" class="text-left p-4 rounded-xl border-2 border-emerald-400 bg-emerald-950/35 transition">
+          <div class="text-xs font-bold uppercase text-emerald-300">Class I • Protagonist</div>
+          <div class="text-lg font-extrabold text-white mt-0.5">Mineo — Humble Saver</div>
+          <p class="text-xs text-slate-300 mt-1">Higher DEF, +25% Bank Debt Reduction, faster Shockwave recharge. Honors Mycenae's thrift.</p>
+        </button>
+        <button id="class-duelist" onclick="selectClass('duelist')" class="text-left p-4 rounded-xl border border-slate-700 bg-slate-900/50 transition">
+          <div class="text-xs font-bold uppercase text-amber-300">Class II • Protagonist</div>
+          <div class="text-lg font-extrabold text-white mt-0.5">Mycenae — Debt Duelist</div>
+          <p class="text-xs text-slate-300 mt-1">Higher ATK & Crit, wider Shockwave radius, +25% ₱ loot from defeated collectors.</p>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 text-center text-xs bg-slate-900/70 p-3 rounded-xl border border-slate-800">
+        <div><div class="text-slate-400">Starting Budget</div><div class="font-mono font-bold text-emerald-400">₱5,000</div></div>
+        <div><div class="text-slate-400">Rent Penalty</div><div class="font-mono font-bold text-amber-400">₱3,000</div></div>
+        <div><div class="text-slate-400">Remaining Debt</div><div class="font-mono font-bold text-rose-400">₱2,000</div></div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="text-xs text-slate-400">
+          Persistent Best Score: <span id="start-best" class="font-mono font-bold text-amber-300">0</span>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="openModal('story')" class="btn-game px-4 py-2.5 text-sm bg-slate-800 text-slate-200 border border-slate-600">Story & Rig Guide</button>
+          <button onclick="startGame()" class="btn-game px-6 py-2.5 text-sm bg-gradient-to-r from-amber-500 to-rose-600 text-white shadow-lg">Enter Vergara Park</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Boss Defeated / Endless & Next Level Dialog -->
+  <div id="victory-dialog" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="glass-panel max-w-md w-full p-6 text-center space-y-4 border-amber-400/50">
+      <div class="text-xs uppercase tracking-widest text-amber-400 font-bold">Boss Vanquished</div>
+      <h2 id="victory-title" class="text-2xl font-black text-white">Level 1 Cleared!</h2>
+      <p id="victory-msg" class="text-sm text-slate-300">
+        The Nostradamus Massacre has fallen. Choose your next path: advance to the next level (up to Level 100) or enter Endless Mode.
+      </p>
+      <div class="grid grid-cols-2 gap-2 text-xs bg-slate-900/80 p-3 rounded-xl border border-slate-800">
+        <div>Score: <strong id="vic-score" class="text-amber-300 font-mono">0</strong></div>
+        <div>Budget: <strong id="vic-budget" class="text-emerald-300 font-mono">₱5,000</strong></div>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-2.5 justify-center">
+        <button onclick="advanceNextLevel(false)" class="btn-game px-4 py-2.5 text-sm bg-gradient-to-r from-emerald-500 to-teal-600 text-white flex-1">
+          Next Level
+        </button>
+        <button onclick="advanceNextLevel(true)" class="btn-game px-4 py-2.5 text-sm bg-gradient-to-r from-fuchsia-600 to-amber-500 text-white flex-1">
+          Endless Game
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over Dialog -->
+  <div id="gameover-dialog" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm">
+    <div class="glass-panel max-w-md w-full p-6 text-center space-y-4 border-rose-500/50">
+      <div class="text-xs uppercase tracking-widest text-rose-400 font-bold">Assassination of Debt</div>
+      <h2 class="text-2xl font-black text-white">Evicted & Defeated</h2>
+      <p class="text-sm text-slate-300">
+        Overspending and unpaid debt caught up to Vergara Park. Your persistent highscores remain safely saved.
+      </p>
+      <div class="text-xs font-mono text-amber-300">Final Score: <span id="go-score">0</span> • Best: <span id="go-best">0</span></div>
+      <div class="flex gap-2 justify-center">
+        <button onclick="restartRun(false)" class="btn-game px-5 py-2.5 text-sm bg-rose-600 text-white">Retry Level</button>
+        <button onclick="restartRun(true)" class="btn-game px-5 py-2.5 text-sm bg-slate-700 text-white">New Game</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Modal (Bank, Inventory, Skills, Story & Rig, Highscores) -->
+  <div id="modal-backdrop" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="glass-panel max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-700/70">
+        <h3 id="modal-title" class="text-lg font-extrabold text-white">Modal</h3>
+        <button onclick="closeModal()" class="btn-game px-3 py-1 text-xs bg-slate-800 text-slate-200">Close [ESC]</button>
+      </div>
+      <div id="modal-body" class="p-5 overflow-y-auto custom-scroll space-y-4 text-sm text-slate-200"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. PERSISTENT HIGHSCORES (NEVER DELETED ON NEW GAME / LEVEL 100 RESET)
+    // =========================================================================
+    const HS_STORAGE_KEY = 'aod_highscores_v1';
+    function loadHighscores() {
+      try {
+        const raw = localStorage.getItem(HS_STORAGE_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch {
+        return [];
+      }
+    }
+    function recordHighscore(score, level, endless, className) {
+      const list = loadHighscores();
+      list.push({
+        score: Math.floor(score),
+        level,
+        endless: !!endless,
+        className,
+        date: new Date().toLocaleDateString()
+      });
+      list.sort((a, b) => b.score - a.score);
+      const trimmed = list.slice(0, 15);
+      try { localStorage.setItem(HS_STORAGE_KEY, JSON.stringify(trimmed)); } catch {}
+      updateScoreLabels();
+    }
+    function getBestScore() {
+      const list = loadHighscores();
+      return list.length ? list[0].score : 0;
+    }
+    function updateScoreLabels() {
+      const best = getBestScore();
+      const elBest = document.getElementById('hud-best');
+      const elStart = document.getElementById('start-best');
+      const elGo = document.getElementById('go-best');
+      if (elBest) elBest.textContent = best.toLocaleString();
+      if (elStart) elStart.textContent = best.toLocaleString();
+      if (elGo) elGo.textContent = best.toLocaleString();
+    }
+
+    // =========================================================================
+    // 2. PROCEDURAL WEB AUDIO (SFX + MUSIC + ASIAN / DR. DOOM TTS)
+    // =========================================================================
+    const AudioSys = {
+      ctx: null,
+      musicTimer: null,
+      audioEnabled: true,
+      voiceEnabled: true,
+      ensure() {
+        if (!this.audioEnabled) return null;
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          this.ctx = new AC();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+      },
+      playTone(freq, type = 'sine', dur = 0.14, gainVal = 0.08, slideTo = null) {
+        const ctx = this.ensure();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), now + dur);
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
+      },
+      sfxHit() { this.playTone(220, 'triangle', 0.1, 0.12, 75); },
+      sfxCrit() { this.playTone(520, 'sawtooth', 0.16, 0.12, 160); },
+      sfxShockwave() {
+        this.playTone(130, 'sawtooth', 0.55, 0.18, 36);
+        setTimeout(() => this.playTone(340, 'triangle', 0.35, 0.1, 90), 50);
+      },
+      sfxCoin() {
+        this.playTone(880, 'sine', 0.09, 0.09, 1320);
+      },
+      sfxBossDown() {
+        [330, 440, 554, 659].forEach((f, i) => {
+          setTimeout(() => this.playTone(f, 'triangle', 0.25, 0.1, f * 1.1), i * 90);
+        });
+      },
+      startMusic() {
+        this.stopMusic();
+        if (!this.audioEnabled) return;
+        // Pentatonic Asian-inspired suspense motif
+        const notes = [220, 261.63, 293.66, 392.0, 440.0, 392.0, 293.66, 246.94];
+        let idx = 0;
+        this.musicTimer = setInterval(() => {
+          if (!this.audioEnabled || state.paused || !state.started) return;
+          const n = notes[idx % notes.length];
+          this.playTone(n, 'sine', 0.32, 0.024);
+          if (idx % 4 === 0) this.playTone(n * 0.5, 'triangle', 0.48, 0.025);
+          idx++;
+        }, 420);
+      },
+      stopMusic() {
+        if (this.musicTimer) {
+          clearInterval(this.musicTimer);
+          this.musicTimer = null;
+        }
+      },
+      speak(text, mode = 'doom') {
+        if (!this.voiceEnabled || !('speechSynthesis' in window)) return;
+        try {
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(text);
+          const voices = window.speechSynthesis.getVoices();
+          if (mode === 'doom') {
+            u.pitch = 0.55;
+            u.rate = 0.86;
+            const deep = voices.find(v => /male|daniel|david|alex|en-GB/i.test(v.name));
+            if (deep) u.voice = deep;
+          } else {
+            u.pitch = 1.15;
+            u.rate = 1.02;
+            const asian = voices.find(v => /fil|ph|ja|zh|ko|asian|google/i.test(v.lang + ' ' + v.name));
+            if (asian) u.voice = asian;
+          }
+          window.speechSynthesis.speak(u);
+        } catch {}
+      }
+    };
+
+    function toggleAudio() {
+      AudioSys.audioEnabled = !AudioSys.audioEnabled;
+      document.getElementById('btn-audio').textContent = 'Audio: ' + (AudioSys.audioEnabled ? 'ON' : 'OFF');
+      if (AudioSys.audioEnabled) AudioSys.startMusic();
+      else AudioSys.stopMusic();
+    }
+    function toggleVoice() {
+      AudioSys.voiceEnabled = !AudioSys.voiceEnabled;
+      document.getElementById('btn-voice').textContent = 'Voice: ' + (AudioSys.voiceEnabled ? 'ON' : 'OFF');
+    }
+
+    // =========================================================================
+    // 3. ARTICULATED 3D HUMANOID RIG BUILDER (HEAD/JAW/EYES, NECK/CLAVICLES,
+    //    SPINE/CHEST/UPPERCHEST, HIPS, ARMS+TWIST, 15-PHALANGES HANDS, LEGS, FEET)
+    // =========================================================================
+    function createArticulatedRig(opts = {}) {
+      const skinColor = opts.skinColor ?? 0xd8a882;
+      const outfitColor = opts.outfitColor ?? 0x2563eb;
+      const accentColor = opts.accentColor ?? 0xf59e0b;
+      const scale = opts.scale ?? 1.0;
+
+      const root = new THREE.Group();
+      root.scale.setScalar(scale);
+
+      const skinMat = new THREE.MeshStandardMaterial({
+        color: skinColor,
+        roughness: 0.52,
+        metalness: 0.04,
+        emissive: new THREE.Color(0x3a1c12),
+        emissiveIntensity: 0.14 // warm SSS-like rim approximation
+      });
+      const clothMat = new THREE.MeshStandardMaterial({
+        color: outfitColor,
+        roughness: 0.72,
+        metalness: 0.08
+      });
+      const accentMat = new THREE.MeshStandardMaterial({
+        color: accentColor,
+        roughness: 0.35,
+        metalness: 0.65
+      });
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.15 });
+
+      // 4. Pelvis / Hips root
+      const hips = new THREE.Group();
+      hips.position.y = 1.02;
+      root.add(hips);
+
+      const pelvisMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.28), clothMat);
+      pelvisMesh.castShadow = true;
+      hips.add(pelvisMesh);
+
+      // 3. Spine -> Chest -> UpperChest
+      const spine = new THREE.Group();
+      spine.position.y = 0.11;
+      hips.add(spine);
+      const spineMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.24, 10), clothMat);
+      spineMesh.position.y = 0.12;
+      spineMesh.castShadow = true;
+      spine.add(spineMesh);
+
+      const chest = new THREE.Group();
+      chest.position.y = 0.24;
+      spine.add(chest);
+      const chestMesh = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.26, 0.3), clothMat);
+      chestMesh.position.y = 0.13;
+      chestMesh.castShadow = true;
+      chest.add(chestMesh);
+
+      const upperChest = new THREE.Group();
+      upperChest.position.y = 0.26;
+      chest.add(upperChest);
+      const upperMesh = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.16, 0.32), accentMat);
+      upperMesh.position.y = 0.08;
+      upperMesh.castShadow = true;
+      upperChest.add(upperMesh);
+
+      // 1. Neck, Head, Jaw, LeftEye, RightEye
+      const neck = new THREE.Group();
+      neck.position.y = 0.16;
+      upperChest.add(neck);
+      const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, 0.14, 10), skinMat);
+      neckMesh.position.y = 0.07;
+      neck.add(neckMesh);
+
+      const head = new THREE.Group();
+      head.position.y = 0.14;
+      neck.add(head);
+      const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 14), skinMat);
+      cranium.position.y = 0.18;
+      cranium.castShadow = true;
+      head.add(cranium);
+
+      const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), eyeMat);
+      leftEye.position.set(-0.07, 0.21, 0.18);
+      head.add(leftEye);
+
+      const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), eyeMat);
+      rightEye.position.set(0.07, 0.21, 0.18);
+      head.add(rightEye);
+
+      const jaw = new THREE.Group();
+      jaw.position.set(0, 0.11, 0.04);
+      head.add(jaw);
+      const jawMesh = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.16), skinMat);
+      jawMesh.position.set(0, -0.03, 0.04);
+      jaw.add(jawMesh);
+
+      if (opts.isBoss) {
+        const crown = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.42, 6), accentMat);
+        crown.position.set(0, 0.48, -0.02);
+        head.add(crown);
+      }
+
+      // 2 & 5 & 6. Arms + Twist + 15 Phalanges (3 per finger x 5)
+      function buildArm(side) {
+        const sign = side === 'left' ? -1 : 1;
+        const clavicle = new THREE.Group();
+        clavicle.position.set(sign * 0.14, 0.14, 0);
+        upperChest.add(clavicle);
+
+        const clavMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.1), accentMat);
+        clavMesh.position.x = sign * 0.11;
+        clavicle.add(clavMesh);
+
+        const upperArm = new THREE.Group();
+        upperArm.position.set(sign * 0.22, -0.02, 0);
+        clavicle.add(upperArm);
+
+        const upperArmTwist = new THREE.Group();
+        upperArm.add(upperArmTwist);
+        const uaMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.068, 0.34, 8), clothMat);
+        uaMesh.position.y = -0.17;
+        uaMesh.castShadow = true;
+        upperArmTwist.add(uaMesh);
+
+        const lowerArm = new THREE.Group();
+        lowerArm.position.y = -0.34;
+        upperArmTwist.add(lowerArm);
+
+        const forearmTwist = new THREE.Group();
+        lowerArm.add(forearmTwist);
+        const laMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.055, 0.3, 8), skinMat);
+        laMesh.position.y = -0.15;
+        laMesh.castShadow = true;
+        forearmTwist.add(laMesh);
+
+        const hand = new THREE.Group();
+        hand.position.y = -0.3;
+        forearmTwist.add(hand);
+
+        const palm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.1, 0.055), skinMat);
+        palm.position.y = -0.05;
+        hand.add(palm);
+
+        // 5 fingers x 3 phalanges = 15 phalanges
+        const fingers = [];
+        for (let f = 0; f < 5; f++) {
+          const fx = -0.045 + f * 0.0225;
+          const ph1 = new THREE.Group();
+          ph1.position.set(fx, -0.1, 0);
+          hand.add(ph1);
+          const m1 = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.032, 0.018), skinMat);
+          m1.position.y = -0.016;
+          ph1.add(m1);
+
+          const ph2 = new THREE.Group();
+          ph2.position.y = -0.032;
+          ph1.add(ph2);
+          const m2 = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.026, 0.016), skinMat);
+          m2.position.y = -0.013;
+          ph2.add(m2);
+
+          const ph3 = new THREE.Group();
+          ph3.position.y = -0.026;
+          ph2.add(ph3);
+          const m3 = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.02, 0.014), skinMat);
+          m3.position.y = -0.01;
+          ph3.add(m3);
+
+          fingers.push([ph1, ph2, ph3]);
+        }
+
+        if (side === 'right' && opts.hasWeapon) {
+          const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.92, 0.02), accentMat);
+          blade.position.set(0, -0.12, 0.42);
+          blade.rotation.x = Math.PI * 0.42;
+          blade.castShadow = true;
+          hand.add(blade);
+        }
+
+        return { clavicle, upperArm, upperArmTwist, lowerArm, forearmTwist, hand, fingers };
+      }
+
+      const leftArm = buildArm('left');
+      const rightArm = buildArm('right');
+
+      // 7 & 8. Thighs, Knees, Shins, Ankles, Feet, Toes
+      function buildLeg(side) {
+        const sign = side === 'left' ? -1 : 1;
+        const upperLeg = new THREE.Group();
+        upperLeg.position.set(sign * 0.12, -0.08, 0);
+        hips.add(upperLeg);
+
+        const ulMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.088, 0.45, 8), clothMat);
+        ulMesh.position.y = -0.225;
+        ulMesh.castShadow = true;
+        upperLeg.add(ulMesh);
+
+        const lowerLeg = new THREE.Group();
+        lowerLeg.position.y = -0.45;
+        upperLeg.add(lowerLeg);
+
+        const llMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.068, 0.43, 8), skinMat);
+        llMesh.position.y = -0.215;
+        llMesh.castShadow = true;
+        lowerLeg.add(llMesh);
+
+        const foot = new THREE.Group();
+        foot.position.y = -0.43;
+        lowerLeg.add(foot);
+
+        const footMesh = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.08, 0.22), accentMat);
+        footMesh.position.set(0, -0.04, 0.04);
+        footMesh.castShadow = true;
+        foot.add(footMesh);
+
+        const toes = new THREE.Group();
+        toes.position.set(0, -0.05, 0.15);
+        foot.add(toes);
+        const toeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.09), accentMat);
+        toeMesh.position.z = 0.045;
+        toes.add(toeMesh);
+
+        return { upperLeg, lowerLeg, foot, toes };
+      }
+
+      const leftLeg = buildLeg('left');
+      const rightLeg = buildLeg('right');
+
+      return {
+        root, hips, spine, chest, upperChest, neck, head, jaw,
+        leftArm, rightArm, leftLeg, rightLeg,
+        animPhase: Math.random() * Math.PI * 2,
+        attackTimer: 0,
+        hitTimer: 0
+      };
+    }
+
+    function animateRig(rig, dt, speed, isAttacking) {
+      rig.animPhase += dt * (2.2 + speed * 4.5);
+      const t = rig.animPhase;
+
+      // Breathing & lean
+      const breath = Math.sin(t * 0.65) * 0.04;
+      rig.spine.rotation.x = breath + Math.min(0.22, speed * 0.08);
+      rig.chest.rotation.x = breath * 0.8;
+      rig.upperChest.rotation.y = Math.sin(t * 0.5) * 0.06;
+
+      // Jaw micro-talk/breath
+      rig.jaw.rotation.x = Math.max(0, Math.sin(t * 1.4) * 0.08);
+
+      // Leg stride with knee hinge limit (no hyperextension)
+      const stride = Math.sin(t) * Math.min(0.85, speed * 0.48);
+      rig.leftLeg.upperLeg.rotation.x = stride;
+      rig.leftLeg.lowerLeg.rotation.x = Math.max(-1.1, -Math.abs(Math.cos(t)) * 0.65 * Math.min(1, speed));
+      rig.leftLeg.foot.rotation.x = -stride * 0.45;
+
+      rig.rightLeg.upperLeg.rotation.x = -stride;
+      rig.rightLeg.lowerLeg.rotation.x = Math.max(-1.1, -Math.abs(Math.sin(t)) * 0.65 * Math.min(1, speed));
+      rig.rightLeg.foot.rotation.x = stride * 0.45;
+
+      // Arm swing + Clavicle Auto-Lift
+      let rArmLift = -stride * 0.65;
+      let lArmLift = stride * 0.65;
+
+      if (rig.attackTimer > 0) {
+        rig.attackTimer = Math.max(0, rig.attackTimer - dt);
+        const p = 1 - rig.attackTimer / 0.35;
+        rArmLift = -1.9 * Math.sin(p * Math.PI);
+      }
+      if (rig.hitTimer > 0) {
+        rig.hitTimer = Math.max(0, rig.hitTimer - dt);
+        rig.hips.rotation.z = Math.sin(rig.hitTimer * 35) * 0.16;
+      } else {
+        rig.hips.rotation.z = 0;
+      }
+
+      rig.rightArm.upperArm.rotation.x = rArmLift;
+      rig.rightArm.clavicle.rotation.z = Math.max(0, -rArmLift * 0.22); // Clavicle Auto-Lift
+      rig.rightArm.lowerArm.rotation.x = -0.45 - (isAttacking ? 0.4 : 0);
+      rig.rightArm.forearmTwist.rotation.y = Math.sin(t * 1.2) * 0.25;
+
+      rig.leftArm.upperArm.rotation.x = lArmLift;
+      rig.leftArm.clavicle.rotation.z = Math.max(0, lArmLift * 0.22);
+      rig.leftArm.lowerArm.rotation.x = -0.35;
+
+      // Subtle finger grip curl
+      const curl = isAttacking ? 0.75 : 0.32;
+      for (const arm of [rig.leftArm, rig.rightArm]) {
+        for (const f of arm.fingers) {
+          f[0].rotation.x = curl;
+          f[1].rotation.x = curl * 0.8;
+          f[2].rotation.x = curl * 0.6;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 4. GAME STATE, CLASSES, INVENTORY, SKILL TREE & QUESTS
+    // =========================================================================
+    const ITEMS = [
+      { id: 'tonic', name: 'Budget Tonic', desc: 'Restores 55 HP', price: 350, type: 'consumable', heal: 55 },
+      { id: 'ledger', name: 'Ledger Shield', desc: '+8 DEF when equipped', price: 1200, type: 'equip', def: 8 },
+      { id: 'abacus', name: 'Golden Abacus Blade', desc: '+14 ATK when equipped', price: 1800, type: 'equip', atk: 14 },
+      { id: 'luxury_watch', name: 'Impulse Watch (Trap!)', desc: '₱3,000 luxury! +6 ATK, +₱1,200 debt risk', price: 3000, type: 'equip', atk: 6, debtTrap: 1200 }
+    ];
+
+    const state = {
+      started: false,
+      paused: false,
+      gameOver: false,
+      victoryOpen: false,
+      endless: false,
+      level: 1,
+      maxLevel: 100,
+      score: 0,
+      selectedClass: 'saver',
+      cameraMode: 'third', // 'third' | 'first'
+      camYaw: 0,
+      camPitch: 0.32,
+      hitstop: 0,
+      shake: 0,
+      shockwaveCooldown: 0,
+      shockwaveMaxCd: 4.5,
+      attackCooldown: 0,
+      player: {
+        name: 'Mineo',
+        classLabel: 'Humble Saver',
+        hp: 120,
+        maxHp: 120,
+        atk: 24,
+        def: 10,
+        xp: 0,
+        xpToNext: 100,
+        skillPoints: 1,
+        budget: 5000,
+        debt: 2000,
+        equipped: { weapon: null, shield: null },
+        inventory: [{ id: 'tonic', qty: 2 }],
+        skills: { thrift: 0, nova: 0, clavicle: 0, shield: 0 }
+      },
+      quests: [
+        { id: 'q1', title: 'Survive the ₱3,000 Rent Penalty', desc: 'Defeat the Nostradamus Boss in Vergara Park.', done: false },
+        { id: 'q2', title: 'Economize at SM Bank', desc: 'Reduce remaining debt below ₱1,000.', done: false }
+      ],
+      enemies: [],
+      shockwaves: [],
+      projectiles: [],
+      npcs: []
+    };
+
+    function selectClass(cls) {
+      state.selectedClass = cls;
+      const saverBtn = document.getElementById('class-saver');
+      const duelistBtn = document.getElementById('class-duelist');
+      if (cls === 'saver') {
+        saverBtn.className = 'text-left p-4 rounded-xl border-2 border-emerald-400 bg-emerald-950/35 transition';
+        duelistBtn.className = 'text-left p-4 rounded-xl border border-slate-700 bg-slate-900/50 transition';
+      } else {
+        duelistBtn.className = 'text-left p-4 rounded-xl border-2 border-amber-400 bg-amber-950/35 transition';
+        saverBtn.className = 'text-left p-4 rounded-xl border border-slate-700 bg-slate-900/50 transition';
+      }
+    }
+
+    // =========================================================================
+    // 5. THREE.JS WORLD (VERGARA PARK + SM MALL/BANK + LIGHTING + SHADOWS)
+    // =========================================================================
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x09101d);
+    scene.fog = new THREE.FogExp2(0x09101d, 0.014);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 220);
+
+    // Lighting
+    const hemi = new THREE.HemisphereLight(0x93c5fd, 0x1e293b, 0.75);
+    scene.add(hemi);
+
+    const dirLight = new THREE.DirectionalLight(0xfff1d6, 1.35);
+    dirLight.position.set(28, 42, 22);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 5;
+    dirLight.shadow.camera.far = 120;
+    const d = 48;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    // Ground & Grid
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(160, 160),
+      new THREE.MeshStandardMaterial({ color: 0x132226, roughness: 0.92, metalness: 0.05 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const grid = new THREE.GridHelper(120, 48, 0x334155, 0x1e293b);
+    grid.position.y = 0.02;
+    scene.add(grid);
+
+    // Vergara Park Houses & SM Bank Landmark
+    function buildEnvironment() {
+      const houseMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.7 });
+      const houseCoords = [
+        [-22, -16], [-22, 4], [-22, 22],
+        [22, -16], [22, 22], [-4, -26], [8, 26]
+      ];
+      houseCoords.forEach(([x, z]) => {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(7, 4.2, 6), houseMat);
+        body.position.y = 2.1;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        g.add(body);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(5.5, 2.4, 4), roofMat);
+        roof.position.y = 5.4;
+        roof.rotation.y = Math.PI / 4;
+        g.add(roof);
+        g.position.set(x, 0, z);
+        scene.add(g);
+      });
+
+      // SM Mall / Bank Landmark
+      const bankGroup = new THREE.Group();
+      const bankBody = new THREE.Mesh(
+        new THREE.BoxGeometry(12, 7.5, 8),
+        new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.45, metalness: 0.35 })
+      );
+      bankBody.position.y = 3.75;
+      bankBody.castShadow = true;
+      bankGroup.add(bankBody);
+
+      const sign = new THREE.Mesh(
+        new THREE.BoxGeometry(6.5, 1.3, 0.4),
+        new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0x78350f, roughness: 0.3 })
+      );
+      sign.position.set(0, 6.2, 4.15);
+      bankGroup.add(sign);
+
+      bankGroup.position.set(24, 0, -4);
+      scene.add(bankGroup);
+
+      // Streetlights
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.7, roughness: 0.3 });
+      const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
+      [[-10, -10], [10, -10], [-10, 10], [10, 10]].forEach(([x, z]) => {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 6.5, 8), poleMat);
+        pole.position.set(x, 3.25, z);
+        scene.add(pole);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), bulbMat);
+        bulb.position.set(x, 6.6, z);
+        scene.add(bulb);
+      });
+    }
+    buildEnvironment();
+
+    // Player Rig + Companion Mycenae
+    const playerRig = createArticulatedRig({
+      skinColor: 0xe0b189,
+      outfitColor: 0x0ea5e9,
+      accentColor: 0xf59e0b,
+      hasWeapon: true,
+      scale: 1.0
+    });
+    scene.add(playerRig.root);
+
+    const npcMycenaeRig = createArticulatedRig({
+      skinColor: 0xe8be9b,
+      outfitColor: 0x10b981,
+      accentColor: 0xfef08a,
+      scale: 0.96
+    });
+    npcMycenaeRig.root.position.set(-6, 0, 5);
+    scene.add(npcMycenaeRig.root);
+
+    const npcBankerRig = createArticulatedRig({
+      skinColor: 0xd4a373,
+      outfitColor: 0x6366f1,
+      accentColor: 0xfbbf24,
+      scale: 1.0
+    });
+    npcBankerRig.root.position.set(17, 0, -4);
+    scene.add(npcBankerRig.root);
+
+    state.npcs = [
+      { name: 'Mycenae', role: 'Advisor', pos: npcMycenaeRig.root.position, rig: npcMycenaeRig },
+      { name: 'SM Banker', role: 'Bank', pos: npcBankerRig.root.position, rig: npcBankerRig }
+    ];
+
+    // =========================================================================
+    // 6. ENEMIES, BOSS & LEVEL SCALING (UP TO LEVEL 100 + ENDLESS)
+    // =========================================================================
+    function clearEnemies() {
+      for (const e of state.enemies) scene.remove(e.rig.root);
+      state.enemies = [];
+    }
+
+    function spawnWave() {
+      clearEnemies();
+      const lvl = state.level;
+      const scaleMult = 1 + (lvl - 1) * 0.22 + (state.endless ? (lvl - 100) * 0.35 : 0);
+      const count = Math.min(28, 3 + Math.floor(lvl * 0.45));
+
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * Math.PI * 2;
+        const radius = 16 + Math.random() * 14;
+        const rig = createArticulatedRig({
+          skinColor: 0x9ca3af,
+          outfitColor: 0x991b1b,
+          accentColor: 0xf97316,
+          hasWeapon: true,
+          scale: 0.95
+        });
+        rig.root.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+        scene.add(rig.root);
+
+        const maxHp = Math.round(65 * scaleMult);
+        state.enemies.push({
+          name: 'Debt Collector',
+          isBoss: false,
+          rig,
+          hp: maxHp,
+          maxHp,
+          atk: Math.round(10 * scaleMult),
+          speed: 3.1 + Math.min(3.5, lvl * 0.04),
+          atkCd: 0
+        });
+      }
+
+      // Nostradamus Massacre Boss
+      const bossRig = createArticulatedRig({
+        skinColor: 0x6b7280,
+        outfitColor: 0x312e81,
+        accentColor: 0xef4444,
+        hasWeapon: true,
+        isBoss: true,
+        scale: 1.55
+      });
+      bossRig.root.position.set(0, 0, -22);
+      scene.add(bossRig.root);
+
+      const bossHp = Math.round(320 * scaleMult);
+      state.enemies.push({
+        name: 'Nostradamus Massacre',
+        isBoss: true,
+        rig: bossRig,
+        hp: bossHp,
+        maxHp: bossHp,
+        atk: Math.round(22 * scaleMult),
+        speed: 3.6 + Math.min(3.0, lvl * 0.03),
+        atkCd: 0
+      });
+
+      document.getElementById('hud-wave-title').textContent =
+        `Level ${lvl} — Nostradamus Massacre${state.endless ? ' (Endless)' : ''}`;
+      AudioSys.speak('You owe the Nostradamus Massacres. Pay your debt or perish.', 'doom');
+    }
+
+    // =========================================================================
+    // 7. COMBAT, SHOCKWAVE (SPACEBAR), FLOATING DAMAGE & PROGRESSION
+    // =========================================================================
+    function spawnFloatingText(worldPos, text, color = '#fbbf24') {
+      const v = worldPos.clone().project(camera);
+      if (v.z > 1) return;
+      const x = (v.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
+      const el = document.createElement('div');
+      el.className = 'dmg-pop';
+      el.style.left = x + 'px';
+      el.style.top = y + 'px';
+      el.style.color = color;
+      el.textContent = text;
+      document.getElementById('floating-layer').appendChild(el);
+      setTimeout(() => el.remove(), 860);
+    }
+
+    function getPlayerStats() {
+      const p = state.player;
+      let atk = p.atk + p.skills.thrift * 4;
+      let def = p.def + p.skills.shield * 4;
+      if (p.equipped.weapon) atk += p.equipped.weapon.atk || 0;
+      if (p.equipped.shield) def += p.equipped.shield.def || 0;
+      if (state.selectedClass === 'duelist') atk = Math.round(atk * 1.2);
+      if (state.selectedClass === 'saver') def = Math.round(def * 1.25);
+      return { atk, def };
+    }
+
+    function performAttack() {
+      if (!state.started || state.paused || state.gameOver || state.victoryOpen) return;
+      if (state.attackCooldown > 0) return;
+      state.attackCooldown = 0.34;
+      playerRig.attackTimer = 0.35;
+
+      const { atk } = getPlayerStats();
+      const forward = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), playerRig.root.rotation.y);
+      let hitAny = false;
+
+      for (let i = state.enemies.length - 1; i >= 0; i--) {
+        const e = state.enemies[i];
+        const toEnemy = e.rig.root.position.clone().sub(playerRig.root.position);
+        const dist = toEnemy.length();
+        toEnemy.y = 0;
+        toEnemy.normalize();
+        const dot = forward.dot(toEnemy);
+        if (dist < 4.6 && dot > 0.15) {
+          const isCrit = Math.random() < (state.selectedClass === 'duelist' ? 0.32 : 0.15);
+          const dmg = Math.round(atk * (isCrit ? 1.65 : 1.0));
+          damageEnemy(i, dmg, isCrit);
+          hitAny = true;
+        }
+      }
+      if (hitAny) {
+        state.hitstop = 0.035;
+        state.shake = Math.max(state.shake, 0.25);
+      } else {
+        AudioSys.playTone(260, 'triangle', 0.08, 0.05, 140);
+      }
+    }
+
+    function triggerShockwave() {
+      if (!state.started || state.paused || state.gameOver || state.victoryOpen) return;
+      if (state.shockwaveCooldown > 0) return;
+
+      const cdReduce = Math.max(0.5, 1 - state.player.skills.clavicle * 0.12 - (state.selectedClass === 'saver' ? 0.15 : 0));
+      state.shockwaveCooldown = state.shockwaveMaxCd * cdReduce;
+      playerRig.attackTimer = 0.35;
+      AudioSys.sfxShockwave();
+      state.shake = 0.65;
+      state.hitstop = 0.06;
+
+      // Visual expanding ring
+      const ringGeo = new THREE.RingGeometry(0.6, 1.35, 36);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.92
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(playerRig.root.position.x, 0.25, playerRig.root.position.z);
+      scene.add(ring);
+
+      const radius = 12.5 + state.player.skills.nova * 2.5 + (state.selectedClass === 'duelist' ? 2.5 : 0);
+      state.shockwaves.push({ mesh: ring, age: 0, maxAge: 0.55, maxRadius: radius });
+
+      const { atk } = getPlayerStats();
+      const waveDmg = Math.round(atk * (2.6 + state.player.skills.nova * 0.55));
+
+      for (let i = state.enemies.length - 1; i >= 0; i--) {
+        const e = state.enemies[i];
+        const diff = e.rig.root.position.clone().sub(playerRig.root.position);
+        const dist = diff.length();
+        if (dist <= radius) {
+          diff.y = 0;
+          if (diff.lengthSq() > 0.001) {
+            diff.normalize();
+            e.rig.root.position.addScaledVector(diff, e.isBoss ? 2.2 : 5.5);
+          }
+          damageEnemy(i, waveDmg, true);
+        }
+      }
+    }
+
+    function damageEnemy(idx, dmg, isCrit) {
+      const e = state.enemies[idx];
+      if (!e) return;
+      e.hp -= dmg;
+      e.rig.hitTimer = 0.22;
+      if (isCrit) AudioSys.sfxCrit(); else AudioSys.sfxHit();
+
+      const popPos = e.rig.root.position.clone().add(new THREE.Vector3(0, 2.4, 0));
+      spawnFloatingText(popPos, (isCrit ? 'CRIT ' : '') + '-' + dmg, isCrit ? '#38bdf8' : '#fde047');
+
+      if (e.hp <= 0) {
+        const wasBoss = e.isBoss;
+        const rewardPeso = wasBoss ? 900 + state.level * 120 : 180 + state.level * 25;
+        const lootMult = state.selectedClass === 'duelist' ? 1.25 : 1.0;
+        state.player.budget += Math.round(rewardPeso * lootMult);
+        state.score += wasBoss ? 1200 * state.level : 150 * state.level;
+        grantXp(wasBoss ? 140 : 35);
+        AudioSys.sfxCoin();
+
+        scene.remove(e.rig.root);
+        state.enemies.splice(idx, 1);
+
+        if (wasBoss) {
+          AudioSys.sfxBossDown();
+          state.quests[0].done = true;
+          openVictoryDialog();
+        }
+      }
+    }
+
+    function grantXp(amount) {
+      const p = state.player;
+      p.xp += amount;
+      while (p.xp >= p.xpToNext && state.level < state.maxLevel) {
+        p.xp -= p.xpToNext;
+        p.xpToNext = Math.round(p.xpToNext * 1.25);
+        p.maxHp += 18;
+        p.hp = p.maxHp;
+        p.atk += 4;
+        p.skillPoints += 1;
+        spawnFloatingText(playerRig.root.position.clone().add(new THREE.Vector3(0, 2.8, 0)), 'LEVEL UP!', '#34d399');
+      }
+    }
+
+    function openVictoryDialog() {
+      state.victoryOpen = true;
+      recordHighscore(state.score, state.level, state.endless, state.player.classLabel);
+      document.getElementById('victory-title').textContent =
+        state.level >= state.maxLevel
+          ? 'Level 100 Conquered! New Game Cycle Ready'
+          : `Level ${state.level} Boss Defeated!`;
+      document.getElementById('vic-score').textContent = state.score.toLocaleString();
+      document.getElementById('vic-budget').textContent = '₱' + state.player.budget.toLocaleString();
+      document.getElementById('victory-dialog').classList.remove('hidden');
+    }
+
+    function advanceNextLevel(enableEndless) {
+      document.getElementById('victory-dialog').classList.add('hidden');
+      state.victoryOpen = false;
+      if (enableEndless) state.endless = true;
+
+      if (state.level >= state.maxLevel && !state.endless) {
+        // Complete Level 100 -> New Game while keeping highscores forever
+        recordHighscore(state.score, state.level, false, state.player.classLabel);
+        restartRun(true);
+        return;
+      }
+
+      state.level += 1;
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + 40);
+      spawnWave();
+      AudioSys.speak(`Level ${state.level}. The debt collectors grow stronger.`, 'asian');
+    }
+
+    function triggerGameOver() {
+      if (state.gameOver) return;
+      state.gameOver = true;
+      recordHighscore(state.score, state.level, state.endless, state.player.classLabel);
+      document.getElementById('go-score').textContent = state.score.toLocaleString();
+      updateScoreLabels();
+      document.getElementById('gameover-dialog').classList.remove('hidden');
+      AudioSys.speak('You have been consumed by debt.', 'doom');
+    }
+
+    function restartRun(fullReset) {
+      document.getElementById('gameover-dialog').classList.add('hidden');
+      document.getElementById('victory-dialog').classList.add('hidden');
+      state.gameOver = false;
+      state.victoryOpen = false;
+      if (fullReset) {
+        state.level = 1;
+        state.score = 0;
+        state.endless = false;
+        state.player.budget = 5000;
+        state.player.debt = 2000;
+        state.player.xp = 0;
+        state.player.maxHp = 120;
+        state.player.atk = 24;
+        state.player.def = 10;
+        state.player.skillPoints = 1;
+        state.player.skills = { thrift: 0, nova: 0, clavicle: 0, shield: 0 };
+        state.player.equipped = { weapon: null, shield: null };
+        state.quests[0].done = false;
+        state.quests[1].done = false;
+      }
+      state.player.hp = state.player.maxHp;
+      playerRig.root.position.set(0, 0, 8);
+      spawnWave();
+    }
+
+    function startGame() {
+      const p = state.player;
+      if (state.selectedClass === 'saver') {
+        p.name = 'Mineo';
+        p.classLabel = 'Humble Saver';
+        p.def = 14;
+        p.maxHp = 135;
+      } else {
+        p.name = 'Mycenae';
+        p.classLabel = 'Debt Duelist';
+        p.atk = 30;
+        p.maxHp = 115;
+      }
+      p.hp = p.maxHp;
+      state.started = true;
+      document.getElementById('start-overlay').classList.add('hidden');
+      AudioSys.ensure();
+      AudioSys.startMusic();
+      AudioSys.speak('Welcome to Vergara Park. Protect your budget and defeat the Nostradamus Massacres.', 'asian');
+      spawnWave();
+    }
+
+    // =========================================================================
+    // 8. MODALS (SM BANK, INVENTORY, SKILL TREE, STORY & RIG GUIDE, HIGHSCORES)
+    // =========================================================================
+    function openModal(type) {
+      state.paused = true;
+      const backdrop = document.getElementById('modal-backdrop');
+      const title = document.getElementById('modal-title');
+      const body = document.getElementById('modal-body');
+      backdrop.classList.remove('hidden');
+
+      const p = state.player;
+      if (type === 'bank') {
+        title.textContent = 'SM Mall & Bank — Vergara Park';
+        body.innerHTML = `
+          <div class="grid grid-cols-2 gap-3 bg-slate-900/70 p-3 rounded-xl border border-slate-800">
+            <div>Budget: <strong class="text-emerald-400 font-mono">₱${p.budget.toLocaleString()}</strong></div>
+            <div>Remaining Debt: <strong class="text-rose-400 font-mono">₱${p.debt.toLocaleString()}</strong></div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="payDebt(1000)" class="btn-game px-4 py-2 bg-emerald-600 text-white">Pay ₱1,000 Debt</button>
+            <button onclick="payDebt(pDebtAll())" class="btn-game px-4 py-2 bg-teal-600 text-white">Pay All Debt</button>
+          </div>
+          <div class="text-xs font-bold uppercase text-slate-400 pt-2">Store & Impulse Traps</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            ${ITEMS.map(it => `
+              <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between gap-2">
+                <div>
+                  <div class="font-bold text-white">${it.name}</div>
+                  <div class="text-xs text-slate-400">${it.desc}</div>
+                </div>
+                <button onclick="buyItem('${it.id}')" class="btn-game px-3 py-1.5 text-xs ${it.debtTrap ? 'bg-rose-700' : 'bg-amber-600'} text-white">
+                  Buy ₱${it.price.toLocaleString()}
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      } else if (type === 'inventory') {
+        title.textContent = 'Inventory & Equipment';
+        const eqText = `Weapon: ${p.equipped.weapon ? p.equipped.weapon.name : 'None'} • Shield: ${p.equipped.shield ? p.equipped.shield.name : 'None'}`;
+        body.innerHTML = `
+          <div class="text-xs text-amber-300 font-semibold">${eqText}</div>
+          <div class="space-y-2">
+            ${p.inventory.length ? p.inventory.map((slot, i) => {
+              const it = ITEMS.find(x => x.id === slot.id);
+              if (!it) return '';
+              return `
+                <div class="flex items-center justify-between p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+                  <div><strong class="text-white">${it.name}</strong> <span class="text-xs text-slate-400">x${slot.qty}</span><div class="text-xs text-slate-400">${it.desc}</div></div>
+                  <button onclick="useSlot(${i})" class="btn-game px-3 py-1.5 text-xs bg-sky-600 text-white">${it.type === 'consumable' ? 'Use' : 'Equip'}</button>
+                </div>
+              `;
+            }).join('') : '<div class="text-slate-400">Bag is empty. Visit SM Bank.</div>'}
+          </div>
+        `;
+      } else if (type === 'skills') {
+        title.textContent = `Skill Tree (Points: ${p.skillPoints})`;
+        const defs = [
+          { key: 'thrift', name: 'Thrift Mastery', desc: '+4 ATK per rank' },
+          { key: 'nova', name: 'Shockwave Nova', desc: '+2.5m radius & +55% wave dmg per rank' },
+          { key: 'clavicle', name: 'Iron Clavicle', desc: '-12% Shockwave cooldown per rank' },
+          { key: 'shield', name: 'Compound Shield', desc: '+4 DEF per rank' }
+        ];
+        body.innerHTML = defs.map(d => `
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+            <div><strong class="text-white">${d.name}</strong> (Rank ${p.skills[d.key]})<div class="text-xs text-slate-400">${d.desc}</div></div>
+            <button onclick="upgradeSkill('${d.key}')" class="btn-game px-3 py-1.5 text-xs bg-amber-600 text-white" ${p.skillPoints <= 0 ? 'disabled style="opacity:0.4"' : ''}>Upgrade</button>
+          </div>
+        `).join('');
+      } else if (type === 'highscores') {
+        title.textContent = 'Persistent Highscores (Never Deleted)';
+        const list = loadHighscores();
+        body.innerHTML = list.length ? `
+          <table class="w-full text-left text-xs">
+            <thead class="text-slate-400 border-b border-slate-800">
+              <tr><th class="py-2">#</th><th>Hero</th><th>Lvl</th><th>Mode</th><th>Score</th><th>Date</th></tr>
+            </thead>
+            <tbody>
+              ${list.map((r, i) => `
+                <tr class="border-b border-slate-800/60">
+                  <td class="py-2 font-mono">${i + 1}</td>
+                  <td>${r.className}</td>
+                  <td class="font-mono">${r.level}</td>
+                  <td>${r.endless ? 'Endless' : 'Campaign'}</td>
+                  <td class="font-mono text-amber-300 font-bold">${r.score.toLocaleString()}</td>
+                  <td class="text-slate-400">${r.date}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        ` : '<div class="text-slate-400">No highscores recorded yet.</div>';
+      } else {
+        title.textContent = 'Story (Ch. 49) & Articulated 3D Rig Guide';
+        body.innerHTML = `
+          <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
+            <div class="font-bold text-amber-300">Assassination of Debt — April 8, 2017 (Willmert Dewey Odyssey)</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              In Vergara Park, Mineo and Mycenae face the ₱3,000 rent penalty and ₱2,000 remaining debt under the threat of the Nostradamus Massacres.
+              Overspending on impulse luxuries triggers debt traps—economize at SM Bank, use <strong>SPACEBAR</strong> for Shockwave, and survive up to Level 100 or Endless Mode.
+            </p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <div class="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800"><strong>Head, Jaw & Eyes:</strong> Separate jaw articulation, eye tracking, and warm SSS rim lighting.</div>
+            <div class="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800"><strong>Neck & Clavicles:</strong> Auto-lift on arm raise to prevent shoulder collapse.</div>
+            <div class="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800"><strong>Spine / Chest / Hips:</strong> Multi-segment breathing idle, forward lean, and root motion.</div>
+            <div class="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800"><strong>Arms + Twist & 15 Phalanges:</strong> Forearm twist bones + 3 joints per finger for grip.</div>
+            <div class="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800"><strong>Legs, Knees & Feet:</strong> Hinge-clamped knee flexion with stride & toe roll.</div>
+          </div>
+        `;
+      }
+    }
+
+    function pDebtAll() { return state.player.debt; }
+    function payDebt(amt) {
+      const p = state.player;
+      const pay = Math.min(p.budget, p.debt, amt);
+      if (pay <= 0) return;
+      p.budget -= pay;
+      p.debt -= pay;
+      AudioSys.sfxCoin();
+      if (p.debt < 1000) state.quests[1].done = true;
+      openModal('bank');
+    }
+    function buyItem(id) {
+      const p = state.player;
+      const it = ITEMS.find(x => x.id === id);
+      if (!it || p.budget < it.price) return;
+      p.budget -= it.price;
+      if (it.debtTrap) p.debt += it.debtTrap;
+      const existing = p.inventory.find(s => s.id === id);
+      if (existing) existing.qty += 1;
+      else p.inventory.push({ id, qty: 1 });
+      AudioSys.sfxCoin();
+      openModal('bank');
+    }
+    function useSlot(idx) {
+      const p = state.player;
+      const slot = p.inventory[idx];
+      if (!slot) return;
+      const it = ITEMS.find(x => x.id === slot.id);
+      if (!it) return;
+      if (it.type === 'consumable') {
+        p.hp = Math.min(p.maxHp, p.hp + (it.heal || 40));
+        slot.qty -= 1;
+        if (slot.qty <= 0) p.inventory.splice(idx, 1);
+      } else if (it.atk) {
+        p.equipped.weapon = it;
+      } else if (it.def) {
+        p.equipped.shield = it;
+      }
+      openModal('inventory');
+    }
+    function upgradeSkill(key) {
+      const p = state.player;
+      if (p.skillPoints <= 0) return;
+      p.skills[key] += 1;
+      p.skillPoints -= 1;
+      openModal('skills');
+    }
+    function closeModal() {
+      document.getElementById('modal-backdrop').classList.add('hidden');
+      state.paused = false;
+    }
+
+    // =========================================================================
+    // 9. INPUTS (WASD, MOUSE ORBIT, ATTACK, SPACE SHOCKWAVE, CAMERA TOGGLE)
+    // =========================================================================
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        triggerShockwave();
+      }
+      if (k === 'j') performAttack();
+      if (k === 'v') {
+        state.cameraMode = state.cameraMode === 'third' ? 'first' : 'third';
+        document.getElementById('hud-cam-mode').textContent = state.cameraMode === 'third' ? '3rd' : '1st';
+      }
+      if (k === 'e') openModal('bank');
+      if (k === 'i') openModal('inventory');
+      if (k === 'k') openModal('skills');
+      if (k === 'escape') closeModal();
+    });
+    window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+    let dragging = false, lastX = 0, lastY = 0;
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button === 0) performAttack();
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+    window.addEventListener('mouseup', () => { dragging = false; });
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      state.camYaw -= dx * 0.006;
+      state.camPitch = Math.max(0.08, Math.min(1.05, state.camPitch + dy * 0.005));
+    });
+
+    // =========================================================================
+    // 10. MAIN LOOP, MINIMAP & HUD SYNC
+    // =========================================================================
+    const minimapCtx = document.getElementById('minimap-canvas').getContext('2d');
+    function drawMinimap() {
+      const ctx = minimapCtx;
+      ctx.clearRect(0, 0, 112, 112);
+      ctx.fillStyle = '#09111f';
+      ctx.fillRect(0, 0, 112, 112);
+      const toMap = (v) => 56 + (v / 42) * 50;
+
+      // SM Bank marker
+      ctx.fillStyle = '#3b82f6';
+      ctx.fillRect(toMap(24) - 4, toMap(-4) - 4, 8, 8);
+
+      // Enemies
+      for (const e of state.enemies) {
+        ctx.fillStyle = e.isBoss ? '#f43f5e' : '#fb923c';
+        ctx.beginPath();
+        ctx.arc(toMap(e.rig.root.position.x), toMap(e.rig.root.position.z), e.isBoss ? 4.2 : 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Player
+      ctx.fillStyle = '#34d399';
+      ctx.beginPath();
+      ctx.arc(toMap(playerRig.root.position.x), toMap(playerRig.root.position.z), 3.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function syncHud() {
+      const p = state.player;
+      document.getElementById('hud-name-class').textContent = `${p.name} • ${p.classLabel}`;
+      document.getElementById('hud-level').textContent = state.level;
+      document.getElementById('hud-xp').textContent = `${p.xp}/${p.xpToNext}`;
+      document.getElementById('hud-endless-badge').classList.toggle('hidden', !state.endless);
+      document.getElementById('hud-budget').textContent = p.budget.toLocaleString();
+      document.getElementById('hud-debt').textContent = p.debt.toLocaleString();
+      document.getElementById('hud-hp-text').textContent = `${Math.max(0, Math.ceil(p.hp))}/${p.maxHp}`;
+      document.getElementById('hud-hp-bar').style.width = `${Math.max(0, (p.hp / p.maxHp) * 100)}%`;
+
+      const swPct = Math.max(0, Math.min(100, (1 - state.shockwaveCooldown / state.shockwaveMaxCd) * 100));
+      document.getElementById('hud-sw-bar').style.width = swPct + '%';
+      document.getElementById('hud-sw-text').textContent = state.shockwaveCooldown <= 0 ? 'READY' : state.shockwaveCooldown.toFixed(1) + 's';
+
+      document.getElementById('hud-enemies').textContent = state.enemies.length;
+      document.getElementById('hud-score').textContent = state.score.toLocaleString();
+
+      const boss = state.enemies.find(e => e.isBoss);
+      const bossWrap = document.getElementById('boss-hp-wrap');
+      if (boss) {
+        bossWrap.classList.remove('hidden');
+        document.getElementById('boss-hp-bar').style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
+      } else {
+        bossWrap.classList.add('hidden');
+      }
+
+      const activeQ = state.quests.find(q => !q.done) || state.quests[0];
+      document.getElementById('hud-quest-title').textContent = activeQ.title;
+      document.getElementById('hud-quest-desc').textContent = activeQ.desc;
+      drawMinimap();
+    }
+
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (state.hitstop > 0) {
+        state.hitstop = Math.max(0, state.hitstop - rawDt);
+        renderer.render(scene, camera);
+        return;
+      }
+
+      const dt = state.paused ? 0 : rawDt;
+      state.attackCooldown = Math.max(0, state.attackCooldown - dt);
+      state.shockwaveCooldown = Math.max(0, state.shockwaveCooldown - dt);
+
+      // Player Movement
+      let moveX = 0, moveZ = 0;
+      if (keys['w'] || keys['arrowup']) moveZ -= 1;
+      if (keys['s'] || keys['arrowdown']) moveZ += 1;
+      if (keys['a'] || keys['arrowleft']) moveX -= 1;
+      if (keys['d'] || keys['arrowright']) moveX += 1;
+
+      const inputVec = new THREE.Vector3(moveX, 0, moveZ);
+      let speed = 0;
+      if (state.started && !state.gameOver && !state.victoryOpen && inputVec.lengthSq() > 0) {
+        inputVec.normalize();
+        inputVec.applyAxisAngle(new THREE.Vector3(0, 1, 0), state.camYaw);
+        const moveSpeed = 7.6;
+        playerRig.root.position.addScaledVector(inputVec, moveSpeed * dt);
+        playerRig.root.position.x = Math.max(-44, Math.min(44, playerRig.root.position.x));
+        playerRig.root.position.z = Math.max(-44, Math.min(44, playerRig.root.position.z));
+
+        const targetYaw = Math.atan2(inputVec.x, inputVec.z);
+        playerRig.root.rotation.y = targetYaw;
+        speed = 1;
+      }
+
+      animateRig(playerRig, dt, speed, playerRig.attackTimer > 0);
+      animateRig(npcMycenaeRig, dt, 0.15, false);
+      animateRig(npcBankerRig, dt, 0.1, false);
+
+      // Enemies AI
+      const { def } = getPlayerStats();
+      for (const e of state.enemies) {
+        const toP = playerRig.root.position.clone().sub(e.rig.root.position);
+        const dist = toP.length();
+        toP.y = 0;
+        let eSpeed = 0;
+        if (dist > 2.2 && state.started && !state.gameOver && !state.victoryOpen) {
+          toP.normalize();
+          e.rig.root.position.addScaledVector(toP, e.speed * dt);
+          e.rig.root.rotation.y = Math.atan2(toP.x, toP.z);
+          eSpeed = 0.85;
+        } else if (state.started && !state.gameOver && !state.victoryOpen) {
+          e.atkCd -= dt;
+          if (e.atkCd <= 0) {
+            e.atkCd = e.isBoss ? 1.25 : 1.65;
+            const dmg = Math.max(2, e.atk - Math.floor(def * 0.45));
+            state.player.hp -= dmg;
+            playerRig.hitTimer = 0.2;
+            state.shake = Math.max(state.shake, 0.25);
+            spawnFloatingText(playerRig.root.position.clone().add(new THREE.Vector3(0, 2.2, 0)), '-' + dmg, '#fb7185');
+            if (state.player.hp <= 0) triggerGameOver();
+          }
+        }
+        animateRig(e.rig, dt, eSpeed, e.rig.attackTimer > 0);
+      }
+
+      // Shockwave VFX update
+      for (let i = state.shockwaves.length - 1; i >= 0; i--) {
+        const sw = state.shockwaves[i];
+        sw.age += rawDt;
+        const p = sw.age / sw.maxAge;
+        const s = 1 + p * sw.maxRadius;
+        sw.mesh.scale.setScalar(s);
+        sw.mesh.material.opacity = Math.max(0, 0.92 * (1 - p));
+        if (sw.age >= sw.maxAge) {
+          scene.remove(sw.mesh);
+          sw.mesh.geometry.dispose();
+          sw.mesh.material.dispose();
+          state.shockwaves.splice(i, 1);
+        }
+      }
+
+      // Camera Update (3rd Person / 1st Person + Shake)
+      const pPos = playerRig.root.position;
+      if (state.cameraMode === 'first') {
+        camera.position.set(pPos.x, pPos.y + 1.85, pPos.z);
+        const lookTarget = new THREE.Vector3(
+          pPos.x + Math.sin(state.camYaw) * 12,
+          pPos.y + 1.75 - Math.sin(state.camPitch) * 4,
+          pPos.z + Math.cos(state.camYaw) * 12
+        );
+        camera.lookAt(lookTarget);
+      } else {
+        const dist = 11.5;
+        const cx = pPos.x + Math.sin(state.camYaw) * Math.cos(state.camPitch) * dist;
+        const cy = pPos.y + Math.sin(state.camPitch) * dist + 1.6;
+        const cz = pPos.z + Math.cos(state.camYaw) * Math.cos(state.camPitch) * dist;
+        camera.position.set(cx, cy, cz);
+        camera.lookAt(pPos.x, pPos.y + 1.45, pPos.z);
+      }
+
+      if (state.shake > 0) {
+        camera.position.x += (Math.random() - 0.5) * state.shake;
+        camera.position.y += (Math.random() - 0.5) * state.shake;
+        state.shake = Math.max(0, state.shake - rawDt * 2.2);
+      }
+
+      syncHud();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    updateScoreLabels();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
